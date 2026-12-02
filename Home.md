@@ -1,7 +1,7 @@
 # Predicting Serious Credit Delinquency
 
 ## Problem
-(your 2-3 sentence problem statement)
+We predict the probability that each borrower will become seriously delinquent, meaning 90 or more days past due on a payment, within the next two years. The model uses only financial attributes a lender knows at the time of the decision, such as monthly income, debt ratio, credit utilization, and past late payments.
 
 ## Why it matters
 (your hook and the context)
