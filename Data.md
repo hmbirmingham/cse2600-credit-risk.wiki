@@ -1,8 +1,10 @@
+# Data
+
 ## Where the data comes from
 
 We use the Give Me Some Credit dataset from Kaggle. It has 150,000 borrowers, 10 columns we use to predict, and one label, SeriousDlqin2yrs. The label is 1 if the borrower went 90 or more days past due within two years, and 0 if not. Only 6.68% of borrowers are labeled 1, so the data is really imbalanced.
 
-Every number on this page comes from running clean_data.py on cs-training.csv. The two statements about how much the flag columns help the models come from the [[Discussion]] page.
+Every number on this page comes from running [clean_data.py](https://github.com/hmbirmingham/cse2600-credit-risk/blob/main/data/clean_data.py) on cs-training.csv. The two statements about how much the flag columns help the models come from the Discussion page.
 
 | Column                               | What it means                                                     |
 | ------------------------------------ | ----------------------------------------------------------------- |
@@ -22,9 +24,50 @@ Every number on this page comes from running clean_data.py on cs-training.csv. T
 
 That is 12 predictors: the 10 original columns plus the 2 flags we added. SeriousDlqin2yrs is the label. The cleaned files also have an id column that labels each borrower row.
 
+## Why this data is relevant to the decision
+
+Every column is something a lender already has in front of them when the
+application arrives: age, reported income, how much of an available credit line
+is being used, how many times the borrower has been late before, how many loans
+are open. Nothing here is information that only becomes available after the loan
+is made.
+
+That matters more than it sounds. A model built on columns a lender learns later
+cannot be used at the moment of the decision, however well it scores. These
+twelve columns can, which is the reason this dataset fits the problem on the
+[Home](Home) page rather than merely resembling it.
+
+The label fits too. It is the 90-days-past-due mark, which is the industry
+threshold at which an account is treated as seriously impaired, and it is
+measured over a fixed two-year window. So the model answers a question a lender
+actually asks, in the words a lender actually uses.
+
+## Why the numbers are believable
+
+We did not take the file at face value. Three checks:
+
+- **Every number on this page is produced by code in this repository**, not read
+  off a description of the dataset. [`clean_data.py`](https://github.com/hmbirmingham/cse2600-credit-risk/blob/main/data/clean_data.py) recomputes them from
+  `cs-training.csv`, and the fill values and caps it chose are written out to
+  `cleaning_params.json` so they can be inspected rather than trusted.
+- **The patterns match how credit actually behaves.** Revolving utilization comes
+  out as the strongest predictor for both of our models, by more than double the
+  next column, and prior late payments come next. That is the ordering a lender
+  would predict before seeing any model. A dataset that put dependents first
+  would be a reason for suspicion; this one is not.
+- **Where the data is clearly wrong, it is wrong in recognizable ways.** An age
+  of 0, a utilization ratio of 50,708, a late-payment count of 96. These are the
+  fingerprints of data-entry errors and of placeholder codes, not of a fabricated
+  file. We handle each one below and say what we assumed.
+
+What we are *not* claiming: this is a public competition dataset, the borrowers
+are anonymous, and we cannot audit it against an original source. The honest
+statement is that it is internally consistent and behaves the way credit data
+behaves. The limits this leaves are listed on the [Discussion](Discussion) page.
+
 ## Cleaning
 
-We made four decisions, and clean_data.py does all of them. To rerun it:
+We made four decisions, and [clean_data.py](https://github.com/hmbirmingham/cse2600-credit-risk/blob/main/data/clean_data.py) does all of them. To rerun it:
 
 ```
 python data/clean_data.py --input data/cs-training.csv --outdir data/clean
@@ -44,7 +87,7 @@ DebtRatio is also off on these rows. It should be monthly debt divided by income
 
 So we did four things. We added a column, income_missing, set to 1 when income was blank, before filling anything in. We filled the blank incomes with the median of the reported incomes in the training set, which is 5,400. We replaced DebtRatio on those rows with the training median of the real ratios, 0.296. And we filled 3,924 missing NumberOfDependents values with the training median, which is 0.
 
-The models can't handle blank cells, so something has to go in. If we only filled in 5,400, a borrower with missing income would look the same as one who really earns 5,400, and the model could never see that income was missing. The flag keeps that. In our evaluation the flag added almost nothing to how well the models rank borrowers (see [[Discussion]]), since the default rate only moves by a little more than a point. We kept it because it costs nothing and it records a real pattern. We used the median instead of the mean because a few huge incomes (the max is over 3 million) pull the mean up.
+The models can't handle blank cells, so something has to go in. If we only filled in 5,400, a borrower with missing income would look the same as one who really earns 5,400, and the model could never see that income was missing. The flag keeps that. In our evaluation the flag added almost nothing to how well the models rank borrowers (see the Discussion page), since the default rate only moves by a little more than a point. We kept it because it costs nothing and it records a real pattern. We used the median instead of the mean because a few huge incomes (the max is over 3 million) pull the mean up.
 
 ### 3. The 96 and 98 codes: flag them, then replace them
 
@@ -52,7 +95,7 @@ The models can't handle blank cells, so something has to go in. If we only fille
 
 We added a column, late_code_flag, set to 1 for these rows, and replaced the codes with the training median of that column, which is 0.
 
-Leaving 96 in would act like a giant late count and distort the models. Setting the values to 0 with no flag would tell the model these borrowers have never been late, which is the opposite of the truth, and it would erase a real signal. The flag keeps it. These borrowers are rare, so the effect is small, but in our evaluation this flag helped the models rank borrowers more than the income flag did (see [[Discussion]]).
+Leaving 96 in would act like a giant late count and distort the models. Setting the values to 0 with no flag would tell the model these borrowers have never been late, which is the opposite of the truth, and it would erase a real signal. The flag keeps it. These borrowers are rare, so the effect is small, but in our evaluation this flag helped the models rank borrowers more than the income flag did (see the Discussion page).
 
 ### 4. Cap extreme values
 
@@ -73,6 +116,31 @@ Every model is scored on the same 30,000 test rows. The id column is how we chec
 ## The final dataset
 
 The cleaned files have no missing values. Each one has the 10 original predictors plus the 2 flags, so 12 predictors, along with the label and an id column. The id is only a row label and is not used as a feature.
+
+## What these choices commit us to
+
+Cleaning is not neutral. Each decision above changes what the finished model is
+allowed to say about a borrower, and anyone using it should know which ones:
+
+- **Income above 25,000 a month is invisible.** The cap in decision 4 means the
+  model treats someone earning 25,000 and someone earning 300,000 as identical.
+  For a lender working with ordinary consumer applications that is harmless, and
+  it is what stops 952 extreme records from dragging the fitted line. For a
+  lender assessing wealthy applicants, this model is the wrong tool and would
+  need recleaning rather than retuning.
+- **A fifth of all debt ratios are a substitute value, not a measurement.** Where
+  income was blank the recorded debt ratio was not a ratio, so we replaced it
+  with the median of the real ones and flagged the row. The model therefore never
+  sees a fake ratio, but it also has no genuine debt information for those
+  29,731 borrowers. It is ranking them on their other ten columns.
+- **The 96/98 group is handled by a flag, not by understanding.** We know those
+  269 borrowers default at 54.65%, and we know the codes are not real counts. We
+  do not know what the codes meant to whoever entered them. The flag lets the
+  model use the signal without pretending to know its cause, which is the
+  defensible choice, but it is a workaround.
+
+All three are stated here so that the results later are read with the right
+scope attached, rather than as a general claim about credit risk.
 
 ## What we did not fix
 
